@@ -1,0 +1,59 @@
+name: Build TrollStore IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "main" ]
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode Project
+        run: |
+          cat << 'EOF' > project.yml
+          name: SiosRemote
+          options:
+            bundleIdPrefix: com.local
+          targets:
+            SiosRemote:
+              type: application
+              platform: iOS
+              deploymentTarget: "14.0"
+              sources: [SiosRemote]
+              info:
+                path: SiosRemote/Info.plist
+              settings:
+                CODE_SIGNING_ALLOWED: NO
+                CODE_SIGNING_IDENTITY: ""
+                CODE_SIGNING_REQUIRED: NO
+          EOF
+          xcodegen generate
+
+      - name: Build Unsigned App
+        run: |
+          xcodebuild -project SiosRemote.xcodeproj \
+            -scheme SiosRemote \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Package IPA
+        run: |
+          mkdir -p Payload
+          cp -r build/Build/Products/Release-iphoneos/SiosRemote.app Payload/
+          zip -r SiosRemote.ipa Payload
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SiosRemote-IPA
+          path: SiosRemote.ipa
