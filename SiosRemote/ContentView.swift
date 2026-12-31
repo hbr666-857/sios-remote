@@ -44,6 +44,43 @@ struct WebViewContainer: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView {
         let config = webView.configuration
         config.allowsInlineMediaPlayback = true
+
+        // 针对旧 iOS 内核的弹窗/毛玻璃/叠层错位修复
+        let cssFix = """
+        (function() {
+            var style = document.createElement('style');
+            style.id = 'ios-legacy-fix';
+            style.innerHTML = `
+                * {
+                    -webkit-backdrop-filter: none !important;
+                    backdrop-filter: none !important;
+                    box-sizing: border-box !important;
+                }
+                select, option {
+                    background-color: #ffffff !important;
+                    color: #111111 !important;
+                }
+                [role="dialog"], .modal, .dialog, .popup, .popover, .sheet {
+                    position: fixed !important;
+                    top: 50% !important;
+                    left: 50% !important;
+                    transform: translate(-50%, -50%) !important;
+                    max-width: 92vw !important;
+                    max-height: 82vh !important;
+                    overflow: auto !important;
+                    z-index: 99999 !important;
+                    background: #f5f5f7 !important;
+                    color: #111111 !important;
+                    opacity: 1 !important;
+                }
+            `;
+            (document.head || document.documentElement).appendChild(style);
+        })();
+        """
+        let script = WKUserScript(source: cssFix, injectionTime: .atDocumentEnd, forMainFrameOnly: false)
+        config.userContentController.removeAllUserScripts()
+        config.userContentController.addUserScript(script)
+
         webView.navigationDelegate = context.coordinator
         webView.load(URLRequest(url: url))
         return webView
@@ -54,10 +91,10 @@ struct WebViewContainer: UIViewRepresentable {
     class Coordinator: NSObject, WKNavigationDelegate {
         var parent: WebViewContainer
         init(_ parent: WebViewContainer) { self.parent = parent }
-        func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        func webView(_ webView: WKNavigation!, didStartProvisionalNavigation navigation: WKNavigation!) {
             parent.isLoading = true
         }
-        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        func webView(_ webView: WKNavigation!, didFinish navigation: WKNavigation!) {
             parent.isLoading = false
         }
     }
